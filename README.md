@@ -1,4 +1,5 @@
 # AgentWeather — Karachi 24-Hour Weather & AQI Forecasting Agent
+**Live Demo:** [AgentWeather — Karachi 24h Weather & AQI Dashboard](https://agentweather-ymzwaappntm8iexzosfrfth.streamlit.app/)
 
 End-to-end machine learning, explainability, and agentic forecasting pipeline for **Karachi**, predicting 8 weather and air quality targets 24 hours ahead using historical hourly data, Hopsworks Feature Store integration, scikit-learn models, SHAP explainability, LangGraph + Groq advisory generation, GitHub Actions CI/CD, and a Streamlit dashboard.
 
