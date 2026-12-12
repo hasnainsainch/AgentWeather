@@ -1,0 +1,18 @@
+{
+  "updated_at_utc": "2026-12-12T21:59:56.286767+00:00",
+  "project_url": "https://eu-west.cloud.hopsworks.ai:443/p/60540",
+  "feature_group": {
+    "name": "karachi_aqi_features",
+    "version": 3,
+    "rows": 1440,
+    "synced": false
+  },
+  "inference_group": {
+    "name": "karachi_inference_24h",
+    "version": 2,
+    "rows": 24,
+    "synced": false
+  },
+  "local_features_path": "data/karachi_features.csv",
+  "local_inference_path": "data/karachi_inference_24h.csv"
+}
