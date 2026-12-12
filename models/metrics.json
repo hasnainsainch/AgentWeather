@@ -1,0 +1,58 @@
+{
+  "target_aqi_24h": {
+    "mae": 23.1628,
+    "rmse": 30.7141,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_aqi_24h.joblib"
+  },
+  "target_temp_24h": {
+    "mae": 1.3686,
+    "rmse": 1.7735,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_temp_24h.joblib"
+  },
+  "target_precip_24h": {
+    "mae": 0.018,
+    "rmse": 0.0452,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_precip_24h.joblib"
+  },
+  "target_rain_prob_24h": {
+    "mae": 2.5487,
+    "rmse": 5.4738,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_rain_prob_24h.joblib"
+  },
+  "target_humidity_24h": {
+    "mae": 12.4103,
+    "rmse": 15.6836,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_humidity_24h.joblib"
+  },
+  "target_uv_24h": {
+    "mae": 0.0613,
+    "rmse": 0.1915,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_uv_24h.joblib"
+  },
+  "target_wind_speed_24h": {
+    "mae": 2.3509,
+    "rmse": 3.0207,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_wind_speed_24h.joblib"
+  },
+  "target_wind_dir_24h": {
+    "mae": 93.5409,
+    "rmse": 114.7001,
+    "train_rows": 1152,
+    "val_rows": 288,
+    "model_file": "models\\target_wind_dir_24h.joblib"
+  }
+}
