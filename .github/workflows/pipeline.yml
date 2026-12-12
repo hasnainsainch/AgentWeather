@@ -1,0 +1,38 @@
+name: AgentWeather Automated ML Pipeline
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # Hourly feature update & 24h inference
+  workflow_dispatch:
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Run feature engineering
+        run: python src/features.py
+
+      - name: Sync features to Hopsworks
+        env:
+          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+          HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+        run: python src/push_features.py
+
+      - name: Train 24h forecasting models
+        run: python src/train.py
+
+      - name: Generate 24h predictions
+        run: python src/predict.py
