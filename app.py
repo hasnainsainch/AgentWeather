@@ -20,7 +20,7 @@ except Exception:
 st.set_page_config(page_title="AgentWeather - Karachi", page_icon="🌤️", layout="wide")
 
 st.title("🌤️ AgentWeather: Karachi 24-Hour Weather & AQI Forecast")
-st.caption("24h ML Forecasting + Explainability + LangGraph Agent + Hopsworks Feature Store")
+st.caption("8-Target ML Forecasting (3 Model Families + Baseline) | 4-Agent LangGraph | Hopsworks Feature Store | Drift Monitoring")
 
 
 def get_aqi_status(aqi: float) -> str:
@@ -50,18 +50,10 @@ def load_aqi_bundle():
     bundle_path = "models/target_aqi_24h.joblib"
     if os.path.exists(bundle_path):
         return joblib.load(bundle_path)
-    if os.path.exists("models/aqi_model.pkl"):
-        legacy_model = joblib.load("models/aqi_model.pkl")
-        fallback_cols = [
-            "temperature_2m", "relative_humidity_2m", "wind_speed_10m",
-            "pm2_5", "pm10", "us_aqi", "hour", "day_of_week",
-            "aqi_lag_1", "aqi_lag_3", "aqi_lag_24"
-        ]
-        return {"model": legacy_model, "feature_cols": fallback_cols, "target": "target_aqi_24h"}
     return None
 
 
-def compute_top_factors(model, df: pd.DataFrame, feature_cols: list[str], target_col: str = "target_aqi_24h") -> list[tuple[str, float]]:
+def compute_top_factors(model, df: pd.DataFrame, feature_cols: list[str], target_col: str = "target_aqi_24h"):
     valid_cols = [c for c in feature_cols if c in df.columns]
     if not valid_cols:
         return []
@@ -90,9 +82,8 @@ def compute_top_factors(model, df: pd.DataFrame, feature_cols: list[str], target
 df = load_dataset()
 bundle = load_aqi_bundle()
 
-preds_df = None
-if os.path.exists("data/predictions_24h.csv"):
-    preds_df = pd.read_csv("data/predictions_24h.csv")
+preds_df = pd.read_csv("data/predictions_24h.csv") if os.path.exists("data/predictions_24h.csv") else None
+comp_df = pd.read_csv("models/model_comparison.csv") if os.path.exists("models/model_comparison.csv") else None
 
 metrics_data = {}
 if os.path.exists("models/metrics.json"):
@@ -110,7 +101,7 @@ with ctrl_col1:
 
 with ctrl_col2:
     st.write("")
-    run_btn = st.button("🔄 Generate Live Forecast & AI Advisory", type="primary")
+    run_btn = st.button("🔄 Run 4-Agent Forecast, Alerts & Weather Report", type="primary")
 
 current_aqi = float(df["us_aqi"].iloc[-1]) if "us_aqi" in df.columns else 0.0
 
@@ -131,51 +122,62 @@ col2.metric("Predicted AQI (24h Later)", f"{predicted_aqi:.1f}", f"{delta:+.1f}"
 col3.metric("Status (24h)", get_aqi_status(predicted_aqi))
 
 if preds_df is not None and len(preds_df) > 0:
-    st.subheader("📋 Latest 24h Forecast Values")
+    st.subheader("📋 Latest 24h Forecast Values (8 Targets)")
     latest_pred_row = preds_df.tail(1).T.reset_index()
-    latest_pred_row.columns = ["Forecast Column", "Latest Value"]
+    latest_pred_row.columns = ["Forecast Target", "Latest 24h Prediction"]
     st.dataframe(latest_pred_row, use_container_width=True)
 
 if run_btn:
     top_factors = compute_top_factors(bundle["model"], df, bundle["feature_cols"]) if bundle else []
     factors_text = ", ".join([f"{k} ({v:.1f}%)" for k, v in top_factors]) if top_factors else "pm2_5, us_aqi, wind_speed_10m"
 
-    advisory_text = None
+    agent_res = {}
     if agent_app is not None:
         try:
-            with st.spinner("AI Agent chal raha hai..."):
-                agent_res = agent_app.invoke({
-                    "language": language,
-                    "current_aqi": current_aqi,
-                    "predicted_aqi": predicted_aqi,
-                    "top_factors": factors_text,
-                })
-                if isinstance(agent_res, dict) and agent_res.get("advisory"):
-                    advisory_text = agent_res["advisory"]
+            with st.spinner("4-Agent LangGraph (Forecast -> Alert -> Report -> Drift) chal raha hai..."):
+                agent_res = agent_app.invoke({"language": language})
         except Exception as e:
             st.warning(f"Agent fallback use ho raha hai: {e}")
 
-    if not advisory_text:
-        if language == "Urdu":
-            advisory_text = (
-                f"Karachi ka mojooda AQI {current_aqi:.1f} hai aur agle 24 ghanton mein {predicted_aqi:.1f} "
-                f"({get_aqi_status(predicted_aqi)}) mutawaqqe hai. Aham asar dalne walay عوامل: {factors_text}."
-            )
-        else:
-            advisory_text = (
-                f"Latest Karachi AQI is {current_aqi:.1f} with a 24h forecast of {predicted_aqi:.1f} "
-                f"({get_aqi_status(predicted_aqi)}). Key drivers: {factors_text}."
-            )
+    advisory_text = agent_res.get("advisory") or (
+        f"Latest Karachi AQI is {current_aqi:.1f} with a 24h forecast of {predicted_aqi:.1f} "
+        f"({get_aqi_status(predicted_aqi)}). Key drivers: {factors_text}."
+    )
+    weather_report = agent_res.get("weather_report", "")
+    alerts = agent_res.get("alerts", [])
+    retrain_triggered = agent_res.get("retrain_triggered", False)
+
+    if alerts:
+        st.subheader("🚨 Active Rule-Based Alerts")
+        for a in alerts:
+            lvl = a.get("level", "LOW")
+            msg = f"**{a.get('metric', 'Metric')} ({lvl}):** {a.get('message', '')}"
+            if lvl == "HIGH":
+                st.error(msg)
+            elif lvl == "MODERATE":
+                st.warning(msg)
+            else:
+                st.success(msg)
 
     left, right = st.columns([2, 1])
     with left:
-        st.subheader(f"🤖 AI Health Advisory ({language})")
+        st.subheader(f"🤖 Alert Agent — Health Advisory ({language})")
         st.info(advisory_text)
+
+        if weather_report:
+            st.subheader(f"📺 Weather Report Agent — Broadcast ({language})")
+            st.success(weather_report)
 
     with right:
         st.subheader("🔍 Top Feature Drivers")
         for feat_name, score_val in top_factors:
             st.markdown(f"- **{feat_name}**: {score_val:.1f}%")
+
+        st.subheader("📡 Drift Agent Status")
+        if retrain_triggered:
+            st.warning("Drift detected -> Retrain flag triggered (logged in drift_log.csv)")
+        else:
+            st.success("No critical drift detected -> Monitoring normally")
 
     if shap is not None and bundle is not None:
         cols = [c for c in bundle["feature_cols"] if c in df.columns]
@@ -192,19 +194,35 @@ if run_btn:
 
 st.divider()
 
-with st.expander("📊 Model Metrics & Feature Store Status"):
+with st.expander("📊 Model Comparison (3 Families + Naive Baseline) & Feature Store", expanded=True):
     aqi_metrics = metrics_data.get("target_aqi_24h", {})
     fg_info = sync_status.get("feature_group", {})
-    m1, m2, m3 = st.columns(3)
-    m1.metric("target_aqi_24h MAE", f"{aqi_metrics.get('mae', 'N/A')}")
-    m2.metric("target_aqi_24h RMSE", f"{aqi_metrics.get('rmse', 'N/A')}")
-    m3.metric("Feature Rows", f"{fg_info.get('rows', len(df))}")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("AQI Best Model", f"{aqi_metrics.get('best_model', 'N/A')}")
+    m2.metric("AQI RMSE", f"{aqi_metrics.get('rmse', 'N/A')}")
+    m3.metric("Baseline RMSE", f"{aqi_metrics.get('baseline_rmse', 'N/A')}")
+    m4.metric("Feature Rows", f"{fg_info.get('rows', len(df))}")
 
-    st.markdown(
-        f"- **Feature Store Target:** `{fg_info.get('name', 'karachi_aqi_features')}` (v{fg_info.get('version', 3)})\n"
-        f"- **Trained Targets Count:** `{len(metrics_data)}`\n"
-        f"- **Predictions File:** `data/predictions_24h.csv`"
-    )
+    if comp_df is not None and len(comp_df) > 0:
+        st.dataframe(comp_df, use_container_width=True)
+
+with st.expander("🗂️ Operational Logs (Forecast Ledger, Agent Call Log, Drift Log)"):
+    tab1, tab2, tab3 = st.tabs(["Forecast Ledger", "Agent Call Log", "Drift Log"])
+    with tab1:
+        if os.path.exists("data/forecast_ledger.csv"):
+            st.dataframe(pd.read_csv("data/forecast_ledger.csv").tail(20), use_container_width=True)
+        else:
+            st.info("Abhi koi Forecast Ledger log nahi bana. Upar button daba kar run karein.")
+    with tab2:
+        if os.path.exists("data/agent_call_log.csv"):
+            st.dataframe(pd.read_csv("data/agent_call_log.csv").tail(20), use_container_width=True)
+        else:
+            st.info("Abhi koi Agent Call Log nahi bana. Upar button daba kar run karein.")
+    with tab3:
+        if os.path.exists("data/drift_log.csv"):
+            st.dataframe(pd.read_csv("data/drift_log.csv").tail(20), use_container_width=True)
+        else:
+            st.info("Abhi koi Drift Log nahi bana. Upar button daba kar run karein.")
 
 if "time" in df.columns and "us_aqi" in df.columns:
     st.subheader("📈 Karachi Recent AQI Trend (Last 72 Hours)")

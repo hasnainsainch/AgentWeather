@@ -1,58 +1,306 @@
 {
   "target_aqi_24h": {
-    "mae": 23.1628,
-    "rmse": 30.7141,
+    "best_model": "Linear_Ridge",
+    "mae": 22.1041,
+    "rmse": 29.0198,
+    "r2": 0.2239,
+    "baseline_rmse": 36.2125,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_aqi_24h.joblib"
+    "model_file": "models\\target_aqi_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 28.0,
+        "rmse": 36.2125,
+        "r2": -0.2086
+      },
+      "Linear_Ridge": {
+        "mae": 22.1041,
+        "rmse": 29.0198,
+        "r2": 0.2239
+      },
+      "Classical_HistGB": {
+        "mae": 23.0825,
+        "rmse": 30.6281,
+        "r2": 0.1354
+      },
+      "Classical_RandomForest": {
+        "mae": 23.3836,
+        "rmse": 31.2902,
+        "r2": 0.0977
+      },
+      "DeepLearning_MLP": {
+        "mae": 26.6539,
+        "rmse": 36.056,
+        "r2": -0.1981
+      }
+    }
   },
   "target_temp_24h": {
-    "mae": 1.3686,
-    "rmse": 1.7735,
+    "best_model": "Linear_Ridge",
+    "mae": 1.3282,
+    "rmse": 1.6538,
+    "r2": 0.7076,
+    "baseline_rmse": 1.6671,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_temp_24h.joblib"
+    "model_file": "models\\target_temp_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 1.3097,
+        "rmse": 1.6671,
+        "r2": 0.7029
+      },
+      "Linear_Ridge": {
+        "mae": 1.3282,
+        "rmse": 1.6538,
+        "r2": 0.7076
+      },
+      "Classical_HistGB": {
+        "mae": 1.3692,
+        "rmse": 1.7759,
+        "r2": 0.6629
+      },
+      "Classical_RandomForest": {
+        "mae": 1.4413,
+        "rmse": 1.8551,
+        "r2": 0.6321
+      },
+      "DeepLearning_MLP": {
+        "mae": 4.769,
+        "rmse": 5.8595,
+        "r2": -2.6701
+      }
+    }
   },
   "target_precip_24h": {
-    "mae": 0.018,
-    "rmse": 0.0452,
+    "best_model": "Linear_Ridge",
+    "mae": 0.0156,
+    "rmse": 0.0337,
+    "r2": -1.2408,
+    "baseline_rmse": 0.0312,
+    "beats_baseline": false,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_precip_24h.joblib"
+    "model_file": "models\\target_precip_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 0.0069,
+        "rmse": 0.0312,
+        "r2": -0.9205
+      },
+      "Linear_Ridge": {
+        "mae": 0.0156,
+        "rmse": 0.0337,
+        "r2": -1.2408
+      },
+      "Classical_HistGB": {
+        "mae": 0.0159,
+        "rmse": 0.0408,
+        "r2": -2.2809
+      },
+      "Classical_RandomForest": {
+        "mae": 0.0083,
+        "rmse": 0.036,
+        "r2": -1.5662
+      },
+      "DeepLearning_MLP": {
+        "mae": 0.2664,
+        "rmse": 0.3448,
+        "r2": -233.8469
+      }
+    }
   },
   "target_rain_prob_24h": {
-    "mae": 2.5487,
-    "rmse": 5.4738,
+    "best_model": "DeepLearning_MLP",
+    "mae": 1.4172,
+    "rmse": 3.2799,
+    "r2": -0.1151,
+    "baseline_rmse": 4.1424,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_rain_prob_24h.joblib"
+    "model_file": "models\\target_rain_prob_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 1.6806,
+        "rmse": 4.1424,
+        "r2": -0.7787
+      },
+      "Linear_Ridge": {
+        "mae": 2.2884,
+        "rmse": 4.0846,
+        "r2": -0.7294
+      },
+      "Classical_HistGB": {
+        "mae": 2.4841,
+        "rmse": 5.3149,
+        "r2": -1.928
+      },
+      "Classical_RandomForest": {
+        "mae": 1.3717,
+        "rmse": 3.4755,
+        "r2": -0.252
+      },
+      "DeepLearning_MLP": {
+        "mae": 1.4172,
+        "rmse": 3.2799,
+        "r2": -0.1151
+      }
+    }
   },
   "target_humidity_24h": {
-    "mae": 12.4103,
-    "rmse": 15.6836,
+    "best_model": "Linear_Ridge",
+    "mae": 11.9328,
+    "rmse": 14.5696,
+    "r2": 0.4717,
+    "baseline_rmse": 13.3086,
+    "beats_baseline": false,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_humidity_24h.joblib"
+    "model_file": "models\\target_humidity_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 9.9583,
+        "rmse": 13.3086,
+        "r2": 0.5592
+      },
+      "Linear_Ridge": {
+        "mae": 11.9328,
+        "rmse": 14.5696,
+        "r2": 0.4717
+      },
+      "Classical_HistGB": {
+        "mae": 12.3622,
+        "rmse": 15.6635,
+        "r2": 0.3894
+      },
+      "Classical_RandomForest": {
+        "mae": 12.722,
+        "rmse": 14.9284,
+        "r2": 0.4454
+      },
+      "DeepLearning_MLP": {
+        "mae": 23.0789,
+        "rmse": 30.471,
+        "r2": -1.3108
+      }
+    }
   },
   "target_uv_24h": {
-    "mae": 0.0613,
-    "rmse": 0.1915,
+    "best_model": "Classical_HistGB",
+    "mae": 0.0608,
+    "rmse": 0.1913,
+    "r2": 0.9871,
+    "baseline_rmse": 0.2252,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_uv_24h.joblib"
+    "model_file": "models\\target_uv_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 0.0569,
+        "rmse": 0.2252,
+        "r2": 0.9821
+      },
+      "Linear_Ridge": {
+        "mae": 0.0713,
+        "rmse": 0.1951,
+        "r2": 0.9866
+      },
+      "Classical_HistGB": {
+        "mae": 0.0608,
+        "rmse": 0.1913,
+        "r2": 0.9871
+      },
+      "Classical_RandomForest": {
+        "mae": 0.0691,
+        "rmse": 0.1988,
+        "r2": 0.9861
+      },
+      "DeepLearning_MLP": {
+        "mae": 0.3146,
+        "rmse": 0.4425,
+        "r2": 0.931
+      }
+    }
   },
   "target_wind_speed_24h": {
-    "mae": 2.3509,
-    "rmse": 3.0207,
+    "best_model": "Classical_HistGB",
+    "mae": 2.3394,
+    "rmse": 3.0041,
+    "r2": -0.1128,
+    "baseline_rmse": 3.4736,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_wind_speed_24h.joblib"
+    "model_file": "models\\target_wind_speed_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 2.7021,
+        "rmse": 3.4736,
+        "r2": -0.4878
+      },
+      "Linear_Ridge": {
+        "mae": 2.4137,
+        "rmse": 3.0422,
+        "r2": -0.1412
+      },
+      "Classical_HistGB": {
+        "mae": 2.3394,
+        "rmse": 3.0041,
+        "r2": -0.1128
+      },
+      "Classical_RandomForest": {
+        "mae": 2.4472,
+        "rmse": 3.0693,
+        "r2": -0.1616
+      },
+      "DeepLearning_MLP": {
+        "mae": 2.5027,
+        "rmse": 3.3318,
+        "r2": -0.3688
+      }
+    }
   },
   "target_wind_dir_24h": {
-    "mae": 93.5409,
-    "rmse": 114.7001,
+    "best_model": "Classical_RandomForest",
+    "mae": 91.5619,
+    "rmse": 108.4107,
+    "r2": 0.0679,
+    "baseline_rmse": 147.3188,
+    "beats_baseline": true,
     "train_rows": 1152,
     "val_rows": 288,
-    "model_file": "models\\target_wind_dir_24h.joblib"
+    "model_file": "models\\target_wind_dir_24h.joblib",
+    "all_models": {
+      "Naive_Baseline_24h": {
+        "mae": 99.1736,
+        "rmse": 147.3188,
+        "r2": -0.7212
+      },
+      "Linear_Ridge": {
+        "mae": 85.023,
+        "rmse": 109.7808,
+        "r2": 0.0442
+      },
+      "Classical_HistGB": {
+        "mae": 94.126,
+        "rmse": 115.1442,
+        "r2": -0.0515
+      },
+      "Classical_RandomForest": {
+        "mae": 91.5619,
+        "rmse": 108.4107,
+        "r2": 0.0679
+      },
+      "DeepLearning_MLP": {
+        "mae": 103.3348,
+        "rmse": 124.0859,
+        "r2": -0.2211
+      }
+    }
   }
 }
