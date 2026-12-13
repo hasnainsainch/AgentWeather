@@ -106,11 +106,11 @@ with ctrl_col2:
 current_aqi = float(df["us_aqi"].iloc[-1]) if "us_aqi" in df.columns else 0.0
 
 if preds_df is not None and "pred_target_aqi_24h" in preds_df.columns and len(preds_df) > 0:
-    predicted_aqi = float(preds_df["pred_target_aqi_24h"].iloc[-1])
+    predicted_aqi = max(0.0, float(preds_df["pred_target_aqi_24h"].iloc[-1]))
 elif bundle is not None:
     cols = [c for c in bundle["feature_cols"] if c in df.columns]
     X_last = df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    predicted_aqi = float(bundle["model"].predict(X_last)[0])
+    predicted_aqi = max(0.0, float(bundle["model"].predict(X_last)[0]))
 else:
     predicted_aqi = current_aqi
 
@@ -123,7 +123,12 @@ col3.metric("Status (24h)", get_aqi_status(predicted_aqi))
 
 if preds_df is not None and len(preds_df) > 0:
     st.subheader("📋 Latest 24h Forecast Values (8 Targets)")
-    latest_pred_row = preds_df.tail(1).T.reset_index()
+    clean_p = preds_df.tail(1).copy()
+    for c in clean_p.select_dtypes(include="number").columns:
+        if any(k in c for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
+            clean_p[c] = clean_p[c].clip(lower=0.0)
+        clean_p[c] = clean_p[c].round(2)
+    latest_pred_row = clean_p.T.reset_index()
     latest_pred_row.columns = ["Forecast Target", "Latest 24h Prediction"]
     st.dataframe(latest_pred_row, use_container_width=True)
 
@@ -134,10 +139,10 @@ if run_btn:
     agent_res = {}
     if agent_app is not None:
         try:
-            with st.spinner("4-Agent LangGraph (Forecast -> Alert -> Report -> Drift) chal raha hai..."):
+            with st.spinner("Running 4-Agent LangGraph (Forecast -> Alert -> Report -> Drift)..."):
                 agent_res = agent_app.invoke({"language": language})
         except Exception as e:
-            st.warning(f"Agent fallback use ho raha hai: {e}")
+            st.warning(f"Using fallback advisory: {e}")
 
     advisory_text = agent_res.get("advisory") or (
         f"Latest Karachi AQI is {current_aqi:.1f} with a 24h forecast of {predicted_aqi:.1f} "
@@ -190,7 +195,7 @@ if run_btn:
             st.pyplot(plt.gcf())
             plt.clf()
         except Exception:
-            st.caption("Is model type ke liye SHAP TreeExplainer available nahi hai; upar Top Feature Drivers use kiye gaye hain.")
+            st.caption("SHAP TreeExplainer applies to tree-based models; permutation-based Top Feature Drivers are displayed above.")
 
 st.divider()
 
@@ -212,17 +217,17 @@ with st.expander("🗂️ Operational Logs (Forecast Ledger, Agent Call Log, Dri
         if os.path.exists("data/forecast_ledger.csv"):
             st.dataframe(pd.read_csv("data/forecast_ledger.csv").tail(20), use_container_width=True)
         else:
-            st.info("Abhi koi Forecast Ledger log nahi bana. Upar button daba kar run karein.")
+            st.info("No Forecast Ledger entries yet. Click the button above to run.")
     with tab2:
         if os.path.exists("data/agent_call_log.csv"):
             st.dataframe(pd.read_csv("data/agent_call_log.csv").tail(20), use_container_width=True)
         else:
-            st.info("Abhi koi Agent Call Log nahi bana. Upar button daba kar run karein.")
+            st.info("No Agent Call Log entries yet. Click the button above to run.")
     with tab3:
         if os.path.exists("data/drift_log.csv"):
             st.dataframe(pd.read_csv("data/drift_log.csv").tail(20), use_container_width=True)
         else:
-            st.info("Abhi koi Drift Log nahi bana. Upar button daba kar run karein.")
+            st.info("No Drift Log entries yet. Click the button above to run.")
 
 if "time" in df.columns and "us_aqi" in df.columns:
     st.subheader("📈 Karachi Recent AQI Trend (Last 72 Hours)")

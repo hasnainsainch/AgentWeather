@@ -91,7 +91,7 @@ def _call_llm_with_log(agent_name: str, prompt: str, fallback_text: str) -> str:
 def forecast_agent(state: AgentState):
     bundle_path = "models/target_aqi_24h.joblib"
     if not os.path.exists(bundle_path):
-        raise FileNotFoundError(f"'{bundle_path}' nahi mili. Pehle src/train.py run karein.")
+        raise FileNotFoundError(f"'{bundle_path}' not found. Run src/train.py first.")
 
     bundle = joblib.load(bundle_path)
     model = bundle["model"]
@@ -113,9 +113,12 @@ def forecast_agent(state: AgentState):
             last_pred = preds_df.iloc[-1]
             for col in preds_df.columns:
                 if col.startswith("pred_"):
-                    forecasts[col.replace("pred_", "")] = round(float(last_pred[col]), 2)
+                    val = float(last_pred[col])
+                    if any(k in col for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
+                        val = max(0.0, val)
+                    forecasts[col.replace("pred_", "")] = round(val, 2)
 
-    predicted_aqi = forecasts.get("target_aqi_24h", float(model.predict(latest_row)[0]))
+    predicted_aqi = forecasts.get("target_aqi_24h", max(0.0, float(model.predict(latest_row)[0])))
     forecasts["target_aqi_24h"] = round(predicted_aqi, 2)
 
     # Log to Forecast Ledger
