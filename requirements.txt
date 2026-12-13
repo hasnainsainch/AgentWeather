@@ -7,4 +7,5 @@ shap
 matplotlib
 python-dotenv
 langgraph
-langchain-groq
+langchain-groqrequests
+requests 
