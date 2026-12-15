@@ -1,13 +1,5 @@
-timestamp,agent,status,latency_ms,prompt_preview,response_preview,error
-2026-12-13T11:49:03.270331+00:00,AlertAgent,fallback_no_key,0.0," You are the Alert Agent for AgentWeather (Karachi, Pakistan). Current AQI: 136.0 | 24h Forecast AQI: 89.0 Top SHAP Drivers: us_aqi=136.0 (+12.3 AQI i","Current Karachi AQI is 136.0 and forecasted at 89.0 in 24h (drivers: us_aqi=136.0 (+12.3 AQI impact), day=13.0 (-5.7 AQI impact), wind_direction_10m_r",GROQ_API_KEY not set
-2026-12-13T11:49:03.284838+00:00,WeatherReportAgent,fallback_no_key,0.0," You are the Weather Report Agent for Karachi, Pakistan. 24-Hour Forecast Metrics: {""target_aqi_24h"": 89.01, ""target_humidity_24h"": 61.02, ""target_pre","Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI 89.0, with temperatures near 20.3°C and humidity around 61%. Winds are expected near",GROQ_API_KEY not set
-2026-12-13T11:55:24.350129+00:00,AlertAgent,fallback_no_key,0.0," You are the Alert Agent for AgentWeather (Karachi, Pakistan). Current AQI: 136.0 | 24h Forecast AQI: 77.7 Top SHAP Drivers: us_aqi, wind_speed_10m_ro","Current Karachi AQI is 136.0 and forecasted at 77.7 in 24h (drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5). Active alerts: All Metrics (LOW): N",GROQ_API_KEY not set
-2026-12-13T11:55:24.354787+00:00,WeatherReportAgent,fallback_no_key,0.0," You are the Weather Report Agent for Karachi, Pakistan. 24-Hour Forecast Metrics: {""target_aqi_24h"": 77.74, ""target_humidity_24h"": 36.26, ""target_pre","Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI 77.7, with temperatures near 22.0°C and humidity around 36%. Winds are expected near",GROQ_API_KEY not set
-2026-12-13T12:08:25.202698+00:00,AlertAgent,fallback_no_key,0.0," You are the Alert Agent for AgentWeather (Karachi, Pakistan). Current AQI: 136.0 | 24h Forecast AQI: 77.7 Top SHAP Drivers: us_aqi, wind_speed_10m_ro","Current Karachi AQI is 136.0 and forecasted at 77.7 in 24h (drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5). Active alerts: All Metrics (LOW): N",GROQ_API_KEY not set
-2026-12-13T12:08:25.208525+00:00,WeatherReportAgent,fallback_no_key,0.0," You are the Weather Report Agent for Karachi, Pakistan. 24-Hour Forecast Metrics: {""target_aqi_24h"": 77.74, ""target_humidity_24h"": 36.26, ""target_pre","Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI 77.7, with temperatures near 22.0°C and humidity around 36%. Winds are expected near",GROQ_API_KEY not set
-2026-12-13T12:22:20.383091+00:00,AlertAgent,fallback_no_key,0.0," You are the Alert Agent for AgentWeather (Karachi, Pakistan). Current AQI: 136.0 | 24h Forecast AQI: 77.7 Top SHAP Drivers: us_aqi, wind_speed_10m_ro","Current Karachi AQI is 136.0 and forecasted at 77.7 in 24h (drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5). Active alerts: All Metrics (LOW): N",GROQ_API_KEY not set
-2026-12-13T12:22:20.389054+00:00,WeatherReportAgent,fallback_no_key,0.0," You are the Weather Report Agent for Karachi, Pakistan. 24-Hour Forecast Metrics: {""target_aqi_24h"": 77.74, ""target_humidity_24h"": 36.26, ""target_pre","Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI 77.7, with temperatures near 22.0°C and humidity around 36%. Winds are expected near",GROQ_API_KEY not set
-2026-12-15T20:32:04.799149+00:00,AlertAgent,fallback_no_key,0.0,"
+timestamp,agent,status,latency_ms,prompt,response,error
+2026-12-15T20:50:20.404430+00:00,AlertAgent,fallback_no_key,0.0,"
 You are the Alert Agent for AgentWeather (Karachi, Pakistan).
 Current AQI: 136.0 | 24h Forecast AQI: 116.6
 Top Drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5
@@ -21,7 +13,7 @@ Instructions:
 - General Public: Limit prolonged outdoor exertion during peak hours.
 - Sensitive Groups: Keep inhalers/medication handy and wear a mask outdoors.
 - Outdoor Workers: Take shaded hydration breaks and use N95/dust masks.",GROQ_API_KEY not set
-2026-12-15T20:32:05.044452+00:00,WeatherReportAgent,fallback_no_key,0.0,"
+2026-12-15T20:50:20.421079+00:00,WeatherReportAgent,fallback_no_key,0.0,"
 You are the Weather Report Agent for Karachi, Pakistan.
 24-Hour Forecast Metrics: {""target_aqi_24h"": 116.61, ""target_humidity_24h"": 44.21, ""target_precip_24h"": 0.0, ""target_rain_prob_24h"": 0.0, ""target_temp_24h"": 21.19, ""target_uv_24h"": 0.0, ""target_wind_dir_24h"": 193.67, ""target_wind_speed_24h"": 7.02}
 Active Alerts: AQI: Sensitive groups alert (AQI 116.6).
