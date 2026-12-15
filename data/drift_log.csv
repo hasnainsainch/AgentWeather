@@ -15,3 +15,7 @@ timestamp,metric,drift_type,score,threshold,action_taken
 2026-12-13T12:22:20.420416+00:00,temperature_2m,data_drift_zscore,1.267,2.0,monitor
 2026-12-13T12:22:20.420416+00:00,relative_humidity_2m,data_drift_zscore,0.412,2.0,monitor
 2026-12-13T12:22:20.420416+00:00,target_aqi_24h,model_drift_error_proxy,58.26,55.26,trigger_retrain
+2026-12-15T20:32:05.087270+00:00,us_aqi,data_drift_zscore_ks,2.148,0.896,0.0,2.0,trigger_retrain
+2026-12-15T20:32:05.087270+00:00,temperature_2m,data_drift_zscore_ks,1.267,0.513,0.0,2.0,trigger_retrain
+2026-12-15T20:32:05.087270+00:00,relative_humidity_2m,data_drift_zscore_ks,0.412,0.375,0.00175,2.0,trigger_retrain
+2026-12-15T20:32:05.087270+00:00,target_aqi_24h,model_drift_ledger_vs_observed,58.26,,,55.26,trigger_retrain
