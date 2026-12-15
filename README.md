@@ -1,49 +1,65 @@
 # AgentWeather — Karachi 24-Hour Weather & AQI Forecasting System
 
-Live App: https://agentweather-ymzwaappntm8iexzosfrfth.streamlit.app/
-Repository: https://github.com/hasnainsainch/AgentWeather
+Live Dashboard: https://agentweather-ymzwaappntm8iexzosfrfth.streamlit.app/
+GitHub Repository: https://github.com/hasnainsainch/AgentWeather
 
-AgentWeather is an end-to-end machine learning and multi-agent pipeline built to forecast 8 weather and air quality metrics for Karachi, Pakistan 24 hours ahead. Instead of stopping at raw model predictions, the system runs a 4-agent LangGraph workflow that checks safety thresholds, generates health advisories in English and Urdu, drafts a short weather bulletin, and monitors for data and model drift.
-
----
-
-## 1. Project Lifecycle (How It Was Built)
-
-I built this project incrementally and pushed changes stage by stage rather than dumping everything in one commit:
-
-1. **Data Collection & Feature Engineering (`src/features.py`):** Started by pulling hourly weather and air quality data for Karachi and engineering time-series features (lags and rolling windows) to create a clean 1,440-row dataset (60 days of hourly observations).
-2. **Feature Store Integration (`src/push_features.py`):** Connected the feature pipeline to Hopsworks Feature Store so engineered features are versioned and synced automatically, with local status tracking in `data/hopsworks_sync_status.json`.
-3. **Multi-Target Training & Model Selection (`src/train.py`):** Built a training pipeline for 8 separate 24-hour targets. Added 3 distinct model families plus a 24-hour Naive Persistence baseline to make sure ML models actually beat a simple "tomorrow equals today" benchmark.
-4. **Inference Pipeline (`src/predict.py`):** Created a standalone prediction script that loads the best saved `.joblib` model per target and outputs `data/predictions_24h.csv`.
-5. **4-Agent LangGraph System (`src/agent.py`):** Built a stateful 4-node graph (Forecast -> Alert -> Weather Report -> Drift) with Groq LLM integration, deterministic fallbacks, and CSV operational logging.
-6. **Dashboard & UI Polish (`app.py`):** Built the Streamlit frontend to display live forecasts, alerts, SHAP/permutation feature drivers, model comparison tables, operational logs, and a 72-hour AQI trend chart.
-7. **CI/CD & Cloud Deployment (`.github/workflows/pipeline.yml`):** Automated the pipeline using GitHub Actions and deployed the dashboard to Streamlit Community Cloud.
+AgentWeather is an end-to-end machine learning and multi-agent pipeline that forecasts 6 weather and air-quality categories (8 target metrics total) for Karachi, Pakistan 24 hours ahead. Beyond raw ML predictions, it runs a 4-agent LangGraph workflow that evaluates safety thresholds, writes targeted health advisories in English and Urdu, generates a short news-style weather bulletin, checks for data and model drift, and logs every run for auditing.
 
 ---
 
-## 2. Data Pipeline & Feature Engineering
+## 1. Project Lifecycle (Build & Commit Progression)
 
-- **Source:** Hourly meteorological and air quality data for Karachi (US AQI, PM2.5, temperature, relative humidity, precipitation, rain probability, UV index, wind speed, and wind direction).
-- **Dataset Size:** 1,440 hourly rows synced to Hopsworks Feature Store.
-- **Engineered Features:**
-  - Lag features (e.g., `us_aqi_lag_3`, `us_aqi_lag_24`, `temperature_2m_lag_24`, `relative_humidity_2m_lag_24`)
-  - Rolling statistics (e.g., `us_aqi_roll_mean_6h`, `wind_speed_10m_roll_mean_24h`)
-  - 8 shifted 24-hour target columns (`target_aqi_24h`, `target_temp_24h`, `target_humidity_24h`, `target_precip_24h`, `target_rain_prob_24h`, `target_uv_24h`, `target_wind_speed_24h`, `target_wind_dir_24h`).
+I built and pushed this system in stages rather than a single dump:
+
+1. **Data Collection & Feature Engineering (`src/features.py`):** Pulled hourly weather and air quality observations for Karachi and built lag and rolling features across a 60-day window (1,440 hourly rows).
+2. **Feature Store Sync (`src/push_features.py`):** Connected the feature pipeline to Hopsworks Feature Store (`karachi_features`) and tracked sync metadata locally in `data/hopsworks_sync_status.json`.
+3. **Multi-Target Training & Benchmarking (`src/train.py`):** Trained models across 8 separate 24-hour targets using 3 model families plus a 24-hour Naive Persistence baseline, saving the winning `.joblib` model per target along with `models/metrics.json` and `models/model_comparison.csv`.
+4. **Batch Inference (`src/predict.py`):** Built a standalone inference script to generate 24-hour predictions into `data/predictions_24h.csv`.
+5. **4-Agent LangGraph Layer (`src/agent.py`):** Built the stateful 4-node graph (Forecast -> Alert -> Weather Report -> Drift) with Groq LLM calls, deterministic fallbacks, and CSV operational logging.
+6. **Dashboard & Cloud Deployment (`app.py`):** Built the Streamlit dashboard with metrics, 8-target table, alerts, advisories, feature drivers, model comparisons, logs, and a 72-hour AQI chart, deployed to Streamlit Community Cloud.
+7. **CI/CD Automation (`.github/workflows/pipeline.yml`):** Added GitHub Actions to automate feature updates and scheduled pipeline runs.
+8. **Production Upgrade & Bug Fixes:** Upgraded the Forecast Agent to run live inference directly across all trained `.joblib` models, added Hopsworks ledger syncing (`agentweather_forecast_ledger`), switched to full prompt/response logging, added KS-test data drift and ledger-vs-observed model drift, added persistent state (`MemorySaver` + `data/agent_state.json`), and reset operational CSV schemas after column upgrades.
 
 ---
 
-## 3. Training, Testing & Model Performance
+## 2. Data Sources, Feature Engineering & Imputation
+
+### Data Sources & Targets
+- **Location:** Karachi, Pakistan.
+- **Dataset Size:** 1,440 hourly rows (60 days of history) synced to Hopsworks Feature Store.
+- **Metrics Forecasted (24h ahead):**
+  1. Air Quality (`target_aqi_24h`)
+  2. Temperature in °C (`target_temp_24h`)
+  3. Relative Humidity in % (`target_humidity_24h`)
+  4. Precipitation in mm (`target_precip_24h`) and Rain Probability in % (`target_rain_prob_24h`)
+  5. UV Index (`target_uv_24h`)
+  6. Wind Speed in km/h (`target_wind_speed_24h`) and Wind Direction in degrees (`target_wind_dir_24h`)
+
+### Engineered Features
+- Shifted 24-hour target columns built from historical backfill data, leaving the newest 24 hours strictly for forward forecasting.
+- Lag features (e.g., `us_aqi_lag_3`, `us_aqi_lag_24`, `temperature_2m_lag_24`, `relative_humidity_2m_lag_24`).
+- Rolling window features (e.g., `us_aqi_roll_mean_6h`, `wind_speed_10m_roll_mean_24h`).
+
+### Missing Value Imputation Strategy
+API gaps and rolling/lag window edges introduce missing values. To keep the pipeline clean without data leakage:
+- **Forward-Fill (`ffill`):** Short sensor or API gaps in historical time-series rows are forward-filled so each timestamp only uses past observations.
+- **Safe Inference Fallback:** During live inference in `src/agent.py`, any remaining `inf`, `-inf`, or `NaN` values in feature inputs are replaced with `0.0` before calling `.predict()` so partial API responses do not break the app.
+- **No Backward-Fill Across Splits:** Backward-filling across the train/validation boundary was avoided to prevent future leakage.
+
+---
+
+## 3. Training, Validation & Model Performance
 
 ### Evaluation Setup
-Because this is time-series data, I avoided random shuffling to prevent data leakage. Models were trained on historical windows and evaluated on held-out future timestamps using MAE, RMSE, and R². Every model was benchmarked against a **24h Naive Baseline**.
+Because weather and AQI are sequential time series, random shuffling was avoided. Models were trained on earlier timestamps and evaluated on held-out future timestamps using **MAE**, **RMSE**, and **R²**. Every model was benchmarked against a **24h Naive Baseline** (assuming tomorrow's value equals today's value).
 
-### Model Families Tested
+### Model Families Evaluated
 - **Baseline:** `Naive_Baseline_24h`
 - **Linear:** `Linear_Ridge`
 - **Classical Tree-Based:** `Classical_HistGB` (HistGradientBoosting), `Classical_RandomForest`
 - **Neural Network:** `DeepLearning_MLP`
 
-### Key Results (from `models/model_comparison.csv`)
+### Validation Results (`models/model_comparison.csv`)
 
 **Target: `target_aqi_24h`**
 | Model | Family | MAE | RMSE | R² | Selected |
@@ -63,64 +79,71 @@ Because this is time-series data, I avoided random shuffling to prevent data lea
 | Classical_RandomForest | Classical | 1.4413 | 1.8551 | 0.6321 | No |
 | DeepLearning_MLP | DeepLearning | 4.7690 | 5.8595 | -2.6701 | No |
 
-**Honest Observations on Accuracy:**
-- `Linear_Ridge` consistently outperformed both tree ensembles and the MLP on this 1,440-row dataset. With a relatively small hourly window, Ridge regularizes well and avoids overfitting, whereas `DeepLearning_MLP` overfit heavily (negative R²).
-- AQI R² (0.2239) is much lower than temperature R² (0.7076), which is expected: urban air quality in Karachi is affected by sudden unmeasured events (traffic congestion, industrial emissions, dust) that weather sensors alone cannot fully capture. Even so, Ridge cut AQI RMSE by ~20% compared to the Naive Baseline (29.02 vs 36.21).
+**Why `Linear_Ridge` Won:**
+- On a 1,440-row hourly window, regularized linear models generalized better than deeper tree ensembles and the MLP, which overfit heavily (negative R² on both AQI and temperature).
+- AQI R² (`0.2239`) is lower than temperature R² (`0.7076`), which is realistic for Karachi: sudden local traffic spikes, industrial emissions, and dust events are not fully visible in weather variables alone. Even so, Ridge cut AQI RMSE by roughly 20% compared to the Naive Baseline (`29.02` vs `36.21`).
 
 ---
 
-## 4. How the 4-Agent LangGraph Workflow Works
+## 4. 4-Agent LangGraph Workflow
 
-The agentic layer is built in `src/agent.py` using LangGraph (`StateGraph`). When triggered from the dashboard or CLI, state flows sequentially through four agents:
+The agentic layer lives in `src/agent.py` using LangGraph (`StateGraph`) with persistent state via `MemorySaver` and a JSON snapshot (`data/agent_state.json`). Every run flows sequentially through four agents:
 
 1. **Forecast Agent:**
-   - Loads the latest 24-hour predictions for all 8 targets and clamps physically impossible values (e.g., AQI, rain, UV, humidity, wind speed cannot be negative).
-   - Computes feature drivers (SHAP `TreeExplainer` for tree models, falling back to permutation importance for linear models).
-   - Appends every run to `data/forecast_ledger.csv`.
+   - Loads every trained `models/target_*.joblib` model and runs live 24-hour inference on the latest engineered feature row (with `predictions_24h.csv` as a fallback).
+   - Clamps physically impossible values (no negative AQI, rain, humidity, UV, or wind speed; humidity and rain probability capped at `100%`).
+   - Extracts top AQI feature drivers via SHAP (with safe fallback when linear models are active).
+   - Writes every forecast to `data/forecast_ledger.csv` and syncs it to Hopsworks Feature Store (`agentweather_forecast_ledger`).
 
 2. **Alert Agent:**
-   - Evaluates predictions against fixed, deterministic safety rules (e.g., AQI >= 150 HIGH, Temp >= 40°C HIGH, UV >= 8 HIGH, Wind >= 30 km/h MODERATE).
-   - Sends the drivers and active alerts to Groq (`openai/gpt-oss-20b`) to generate tailored health advice for the General Public, Sensitive Groups, and Outdoor Workers in either **English** or **Urdu**.
-   - If the API key is missing or the LLM call fails, it switches cleanly to a rule-based fallback template so the app never crashes. Every call (status, latency, prompt/response preview) is logged in `data/agent_call_log.csv`.
+   - Checks all 6 weather/AQI categories against fixed, validated hazard thresholds:
+     - **AQI:** >= 200 HIGH, >= 150 HIGH, >= 100 MODERATE
+     - **Temperature:** >= 40°C HIGH, >= 36°C MODERATE, <= 10°C MODERATE
+     - **Humidity:** >= 85% HIGH, >= 75% MODERATE
+     - **Precipitation / Rain Prob:** >= 25 mm or >= 85% HIGH; >= 5 mm or >= 60% MODERATE
+     - **UV Index:** >= 8 HIGH, >= 6 MODERATE
+     - **Wind Speed:** >= 45 km/h HIGH, >= 30 km/h MODERATE
+   - Calls Groq (`openai/gpt-oss-20b`) to turn the active alerts and drivers into practical advice for the **General Public**, **Sensitive Groups**, and **Outdoor Workers** in either **English** or **Urdu**.
 
 3. **Weather Report Agent:**
-   - Takes the structured 8-target forecast and active alerts and writes a concise, TV-anchor style 24-hour Karachi weather bulletin in the selected language.
+   - Takes the full 8-target forecast dictionary and active alerts and writes a concise, TV-anchor style 24-hour Karachi weather bulletin in the selected language.
 
 4. **Drift Agent:**
-   - **Data Drift:** Compares the last 24-hour mean against the historical mean for `us_aqi`, `temperature_2m`, and `relative_humidity_2m` using a Z-score threshold (> 2.0).
-   - **Model Drift:** Compares the latest forecast shift against 2.5x the validation MAE stored in `models/metrics.json`.
-   - Logs all checks to `data/drift_log.csv` and raises a `retrain_triggered` flag in the UI when thresholds are crossed.
+   - **Data Drift:** Runs both **Z-score** (> 2.0) and **Kolmogorov-Smirnov (KS) two-sample test** (`p < 0.01` and `ks_stat > 0.35`) comparing the latest 24 hours against historical distributions for `us_aqi`, `temperature_2m`, and `relative_humidity_2m`.
+   - **Model Drift:** Pulls the previous 24-hour AQI forecast from `data/forecast_ledger.csv` and compares it against the latest observed AQI against a `2.5x` validation MAE threshold (`models/metrics.json`).
+   - Logs all checks to `data/drift_log.csv` and flags `retrain_triggered`. When `AUTO_RETRAIN=true`, it invokes `src/train.py` in a non-blocking subprocess so the dashboard never freezes.
 
 ---
 
-## 5. Issues Faced & Bug Fixes (Real Deployment Log)
+## 5. Agent Performance, Drift & Failure Handling
 
-A few real bugs came up during local testing and Streamlit Cloud deployment that had to be fixed:
-
-- **Negative Rain & Precipitation Predictions:** Because `Linear_Ridge` is an unconstrained linear model, dry weather caused it to output `-0.37%` rain probability and `-0.0036` mm precipitation (which showed up as `-0%` in the weather bulletin). Fixed by clamping all non-negative physical metrics with `max(0.0, val)` in both `app.py` and `src/agent.py`.
-- **SHAP `TreeExplainer` Crash on Linear Models:** Once `Linear_Ridge` beat `RandomForest` during automated model selection, `shap.TreeExplainer` threw an exception because Ridge is not a tree model. Fixed by wrapping SHAP in a safe fallback and adding `permutation_importance` so Top Feature Drivers always render reliably.
-- **Unformatted Raw Floats in Dashboard:** The 8-target table initially displayed 15-digit raw floats (e.g., `77.74048124258672`). Fixed by rounding numeric columns to 2 decimal places before rendering.
-- **Missing `GROQ_API_KEY` on Streamlit Cloud:** Local runs worked via `.env`, but Streamlit Cloud initially fell back to static advisories because `.env` is not pushed to GitHub. Fixed by configuring `GROQ_API_KEY` in Streamlit Cloud Secrets and verifying live LLM calls in `agent_call_log.csv`.
-- **Windows `venv` PATH Conflict:** Running `git` inside an active Windows virtual environment occasionally failed to recognize system commands. Resolved by running Git operations from a clean terminal session outside `venv`.
+- **Alert Quality:** Because hazard detection is strictly rule-based before the LLM runs, severe weather or smog thresholds cannot be missed or hallucinated by the model. The LLM is restricted to explaining causes and writing clear audience-specific guidance.
+- **Full Audit Logging:** Every LLM call is logged with timestamp, agent name, status (`success`, `fallback_no_key`, or `failed`), latency in milliseconds, complete prompt, complete response, and error string in `data/agent_call_log.csv`.
+- **Fallback Verification:** Before `GROQ_API_KEY` was added to Streamlit Cloud Secrets, the system logged `fallback_no_key` events and automatically served clean rule-based advisories and bulletins without crashing the UI. Once secrets were added, live Groq calls succeeded cleanly.
+- **Drift Sensitivity:** On live runs, the Drift Agent actively flagged real distributional shifts (`retrain_triggered: True`) and logged both Z-score and KS-test statistics into `data/drift_log.csv`.
 
 ---
 
-## 6. What Is Included vs. Current Limitations
+## 6. Issues Faced & Bug Fixes (Real Debugging Log)
 
-**Included:**
-- Automated 8-target forecasting across 3 ML families + baseline
-- Hopsworks Feature Store sync and GitHub Actions CI/CD
-- 4-Agent LangGraph pipeline with English/Urdu support and fallback handling
-- Live Drift Detection and 3 operational audit logs (`forecast_ledger.csv`, `agent_call_log.csv`, `drift_log.csv`)
-
-**Current Limitations:**
-- **Single-City Scope:** Currently scoped to Karachi only.
-- **Data History:** Trained on 60 days (1,440 hourly rows); adding 1–2 years of seasonal data would improve AQI generalization and make tree/neural models more competitive.
-- **Retraining Trigger:** The Drift Agent flags and logs `trigger_retrain`, while actual retraining runs on the scheduled/manual GitHub Actions workflow rather than an autonomous webhook.
+- **Negative Rain & Precipitation Values:** Because `Linear_Ridge` is unconstrained, dry conditions occasionally produced `-0.37%` rain probability and `-0.0036 mm` precipitation (rendered as `-0%` in text). Fixed by clamping physical bounds (`max(0.0, val)` and `min(100.0, val)`) in both `src/agent.py` and `app.py`.
+- **SHAP `TreeExplainer` Error on Linear Models:** When `Linear_Ridge` beat `RandomForest` during model selection, `shap.TreeExplainer` failed because Ridge is not tree-based. Wrapped SHAP extraction in a safe fallback so feature drivers always display without crashing.
+- **CSV Schema Mismatch Crash on Streamlit Cloud:** After upgrading the Drift Agent to log `ks_stat` and `ks_pvalue` (8 columns), pandas threw a `ParserError` on `app.py` line 228 because the older `data/drift_log.csv` only had 6 header columns. Fixed by resetting `drift_log.csv` and `agent_call_log.csv`, regenerating clean headers via `src/agent.py`, and pushing the clean logs.
+- **Raw Unformatted Floats in UI:** Predictions initially rendered with 15 decimal places (e.g., `77.74048124258672`). Fixed by rounding displayed values to 2 decimal places.
+- **Missing Secrets on Cloud Deployment:** Local runs read `.env`, while Streamlit Cloud fell back to static templates until `GROQ_API_KEY` was configured in Streamlit Cloud Secrets.
+- **Hopsworks Windows Warnings:** Local Windows runs printed Kerberos/HDFS proxy warnings when inserting into `agentweather_forecast_ledger`, though the Feature Group creation and insert succeeded cleanly.
 
 ---
 
-## 7. Running Locally
+## 7. Current Limitations
+
+- **Single City:** Scoped to Karachi only.
+- **History Length:** Trained on 60 days (1,440 hourly rows); 1–2 years of multi-season data would help tree and neural models outperform Ridge on AQI.
+- **Auto-Retraining Guard:** Automatic subprocess retraining is gated behind `AUTO_RETRAIN=true` to avoid hitting Streamlit Community Cloud's 1 GB RAM limit during live user clicks; scheduled retraining runs via GitHub Actions.
+
+---
+
+## 8. Running Locally
 
 ```bash
 git clone [https://github.com/hasnainsainch/AgentWeather.git](https://github.com/hasnainsainch/AgentWeather.git)
@@ -130,26 +153,32 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file in the root directory:
+Create a `.env` file in the root folder:
 ```env
 GROQ_API_KEY=your_groq_api_key_here
+HOPSWORKS_API_KEY=your_hopsworks_api_key_here
 ```
 
-Run the dashboard:
+Run the 4-agent pipeline directly:
+```bash
+python src/agent.py
+```
+
+Launch the Streamlit dashboard:
 ```bash
 python -m streamlit run app.py
 ```
 
 ---
 
-## 8. Repository Structure
+## 9. Repository Structure
 
 - `app.py` — Streamlit web dashboard
-- `src/features.py` — Data fetching and feature engineering
+- `src/features.py` — Data ingestion, imputation, and feature engineering
 - `src/push_features.py` — Hopsworks Feature Store sync
-- `src/train.py` — Multi-family model training, baseline comparison, and model saving
+- `src/train.py` — Multi-family training, Naive Baseline comparison, and model saving
 - `src/predict.py` — 24-hour batch inference
-- `src/agent.py` — 4-Agent LangGraph workflow (Forecast, Alert, Report, Drift)
+- `src/agent.py` — Upgraded 4-Agent LangGraph workflow (Forecast, Alert, Report, Drift)
 - `models/` — Saved `.joblib` models, `metrics.json`, and `model_comparison.csv`
-- `data/` — Features, predictions, and operational CSV logs
-- `.github/workflows/pipeline.yml` — Automated GitHub Actions workflow
+- `data/` — Features, predictions, `agent_state.json`, and operational CSV logs (`forecast_ledger.csv`, `agent_call_log.csv`, `drift_log.csv`)
+- `.github/workflows/pipeline.yml` — Automated GitHub Actions CI/CD workflow
