@@ -4,7 +4,8 @@ import json
 import time
 import glob
 import subprocess
-from datetime import datetime, timezone
+import urllib.request
+from datetime import datetime, timezone, timedelta
 from typing import TypedDict, List, Dict, Any
 
 import numpy as np
@@ -24,10 +25,117 @@ CALL_LOG_PATH = "data/agent_call_log.csv"
 DRIFT_LOG_PATH = "data/drift_log.csv"
 STATE_PATH = "data/agent_state.json"
 
+PKT = timezone(timedelta(hours=5))
+
+CORE_METRICS = [
+    "us_aqi",
+    "temperature_2m",
+    "precipitation",
+    "precipitation_probability",
+    "uv_index",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "relative_humidity_2m",
+]
+
+
+def get_pkt_now() -> datetime:
+    return datetime.now(PKT)
+
+
+def get_pkt_greeting(now_pkt: datetime) -> str:
+    h = now_pkt.hour
+    if 5 <= h < 12:
+        return "Good morning"
+    elif 12 <= h < 17:
+        return "Good afternoon"
+    return "Good evening"
+
+
+def fetch_live_karachi_features() -> pd.DataFrame:
+    """Fetch last 72h live Karachi weather + AQI from Open-Meteo and compute features."""
+    weather_url = (
+        "https://api.open-meteo.com/v1/forecast"
+        "?latitude=24.8607&longitude=67.0011"
+        "&hourly=temperature_2m,relative_humidity_2m,precipitation,"
+        "precipitation_probability,uv_index,wind_speed_10m,wind_direction_10m"
+        "&past_days=3&forecast_days=1&timezone=Asia%2FKarachi"
+    )
+    aqi_url = (
+        "https://air-quality-api.open-meteo.com/v1/air-quality"
+        "?latitude=24.8607&longitude=67.0011"
+        "&hourly=us_aqi,pm2_5,pm10"
+        "&past_days=3&forecast_days=1&timezone=Asia%2FKarachi"
+    )
+    try:
+        with urllib.request.urlopen(weather_url, timeout=10) as r:
+            w_data = json.loads(r.read().decode("utf-8"))["hourly"]
+        with urllib.request.urlopen(aqi_url, timeout=10) as r:
+            a_data = json.loads(r.read().decode("utf-8"))["hourly"]
+
+        df_w = pd.DataFrame(w_data)
+        df_a = pd.DataFrame(a_data)
+        df = pd.merge(df_w, df_a, on="time", how="inner")
+        df["time"] = pd.to_datetime(df["time"])
+
+        now_pkt_naive = get_pkt_now().replace(tzinfo=None)
+        df = df[df["time"] <= now_pkt_naive].sort_values("time").drop_duplicates("time").reset_index(drop=True)
+
+        num_cols = df.select_dtypes(include="number").columns
+        df[num_cols] = df[num_cols].ffill().bfill().fillna(0.0)
+
+        df["hour"] = df["time"].dt.hour
+        df["day"] = df["time"].dt.day
+        df["month"] = df["time"].dt.month
+        df["day_of_week"] = df["time"].dt.dayofweek
+
+        for col in CORE_METRICS:
+            if col not in df.columns:
+                continue
+            df[f"{col}_lag_1"] = df[col].shift(1)
+            df[f"{col}_lag_3"] = df[col].shift(3)
+            df[f"{col}_lag_24"] = df[col].shift(24)
+            df[f"{col}_diff_1h"] = df[col] - df[f"{col}_lag_1"]
+            df[f"{col}_roll_mean_6h"] = df[col].rolling(window=6, min_periods=1).mean()
+            df[f"{col}_roll_mean_24h"] = df[col].rolling(window=24, min_periods=1).mean()
+
+        df = df.ffill().bfill().fillna(0.0)
+        if len(df) >= 24:
+            return df
+    except Exception:
+        pass
+
+    # Fallback to local CSV if offline
+    df = pd.read_csv("data/karachi_features.csv")
+    if "time" in df.columns:
+        df["time"] = pd.to_datetime(df["time"], errors="coerce")
+        df = df.sort_values("time").reset_index(drop=True)
+    return df
+
+
+def run_live_models(df: pd.DataFrame) -> Dict[str, float]:
+    forecasts: Dict[str, float] = {}
+    for model_path in sorted(glob.glob("models/target_*.joblib")):
+        target_name = os.path.basename(model_path).replace(".joblib", "")
+        try:
+            bundle = joblib.load(model_path)
+            cols = [c for c in bundle["feature_cols"] if c in df.columns]
+            X_last = df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+            val = float(bundle["model"].predict(X_last)[0])
+            if any(k in target_name for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
+                val = max(0.0, val)
+            if "humidity" in target_name or "rain_prob" in target_name:
+                val = min(100.0, val)
+            forecasts[target_name] = round(val, 2)
+        except Exception:
+            continue
+    return forecasts
+
 
 class AgentState(TypedDict, total=False):
     language: str
     run_id: str
+    data_time: str
     current_aqi: float
     predicted_aqi: float
     top_factors: str
@@ -57,7 +165,7 @@ def _save_persistent_state(state: Dict[str, Any]):
 
 def _sync_ledger_to_hopsworks(rows: List[Dict[str, Any]]):
     api_key = os.getenv("HOPSWORKS_API_KEY", "").strip()
-    if not api_key or not rows:
+    if os.getenv("SYNC_HOPSWORKS_LIVE", "false").lower() != "true" or not api_key or not rows:
         return
     try:
         import hopsworks
@@ -71,12 +179,12 @@ def _sync_ledger_to_hopsworks(rows: List[Dict[str, Any]]):
         )
         fg.insert(pd.DataFrame(rows), write_options={"wait_for_job": False})
     except Exception:
-        pass  # Keep local CSV as primary if Hopsworks is unavailable
+        pass
 
 
 def _call_llm_with_log(agent_name: str, prompt: str, fallback_text: str) -> str:
     api_key = os.getenv("GROQ_API_KEY", "").strip()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = get_pkt_now().isoformat()
     start_t = time.time()
 
     if not api_key:
@@ -120,53 +228,16 @@ def _call_llm_with_log(agent_name: str, prompt: str, fallback_text: str) -> str:
         return fallback_text
 
 
-# 1. FORECAST AGENT (Live inference across all trained target models)
+# 1. FORECAST AGENT (Live Open-Meteo + Live Multi-Model Inference)
 def forecast_agent(state: AgentState):
-    df = pd.read_csv("data/karachi_features.csv")
-    if "time" in df.columns:
-        df = df.sort_values("time").reset_index(drop=True)
-
+    df = fetch_live_karachi_features()
     current_aqi = float(df["us_aqi"].iloc[-1]) if "us_aqi" in df.columns else 0.0
-    forecasts: Dict[str, float] = {}
-    aqi_bundle = None
+    data_time = str(df["time"].iloc[-1]) if "time" in df.columns else get_pkt_now().strftime("%Y-%m-%d %H:%M")
 
-    # Run live inference on every trained model in models/*.joblib
-    for model_path in sorted(glob.glob("models/target_*.joblib")):
-        target_name = os.path.basename(model_path).replace(".joblib", "")
-        try:
-            bundle = joblib.load(model_path)
-            if target_name == "target_aqi_24h":
-                aqi_bundle = bundle
-            cols = [c for c in bundle["feature_cols"] if c in df.columns]
-            X_last = df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-            val = float(bundle["model"].predict(X_last)[0])
-            if any(k in target_name for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
-                val = max(0.0, val)
-            if "humidity" in target_name or "rain_prob" in target_name:
-                val = min(100.0, val)
-            forecasts[target_name] = round(val, 2)
-        except Exception:
-            continue
-
-    # Fallback to predictions_24h.csv if any target model was missing
-    preds_path = "data/predictions_24h.csv"
-    if os.path.exists(preds_path):
-        preds_df = pd.read_csv(preds_path)
-        if len(preds_df) > 0:
-            last_pred = preds_df.iloc[-1]
-            for col in preds_df.columns:
-                if col.startswith("pred_"):
-                    t_key = col.replace("pred_", "")
-                    if t_key not in forecasts:
-                        val = float(last_pred[col])
-                        if any(k in t_key for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
-                            val = max(0.0, val)
-                        forecasts[t_key] = round(val, 2)
-
+    forecasts = run_live_models(df)
     predicted_aqi = forecasts.get("target_aqi_24h", current_aqi)
 
-    # Log to Forecast Ledger (CSV + optional Hopsworks sync)
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = get_pkt_now().isoformat()
     ledger_rows = [
         {"timestamp": now_iso, "metric": k, "forecast_24h": v}
         for k, v in forecasts.items()
@@ -174,10 +245,11 @@ def forecast_agent(state: AgentState):
     _append_csv(LEDGER_PATH, ledger_rows)
     _sync_ledger_to_hopsworks(ledger_rows)
 
-    # SHAP drivers for AQI model
     top_factors = "us_aqi, wind_speed_10m_roll_mean_24h, pm2_5"
-    if aqi_bundle is not None:
+    aqi_path = "models/target_aqi_24h.joblib"
+    if os.path.exists(aqi_path):
         try:
+            aqi_bundle = joblib.load(aqi_path)
             valid_cols = [c for c in aqi_bundle["feature_cols"] if c in df.columns]
             latest_row = df[valid_cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
             explainer = shap.TreeExplainer(aqi_bundle["model"])
@@ -193,6 +265,7 @@ def forecast_agent(state: AgentState):
 
     return {
         "run_id": now_iso,
+        "data_time": data_time,
         "current_aqi": current_aqi,
         "predicted_aqi": predicted_aqi,
         "top_factors": top_factors,
@@ -200,7 +273,7 @@ def forecast_agent(state: AgentState):
     }
 
 
-# 2. ALERT AGENT (Validated Rules for All Metrics + LLM Advisory)
+# 2. ALERT AGENT
 def alert_agent(state: AgentState):
     f = state.get("forecasts", {})
     language = state.get("language", "English")
@@ -213,7 +286,6 @@ def alert_agent(state: AgentState):
     def add_alert(metric: str, level: str, msg: str):
         alerts.append({"metric": metric, "level": level, "message": msg})
 
-    # AQI
     if predicted_aqi >= 200:
         add_alert("AQI", "HIGH", f"Very unhealthy air quality forecasted (AQI {predicted_aqi:.1f}).")
     elif predicted_aqi >= 150:
@@ -221,7 +293,6 @@ def alert_agent(state: AgentState):
     elif predicted_aqi >= 100:
         add_alert("AQI", "MODERATE", f"Sensitive groups alert (AQI {predicted_aqi:.1f}).")
 
-    # Temperature
     temp = f.get("target_temp_24h", 0.0)
     if temp >= 40:
         add_alert("Temperature", "HIGH", f"Extreme heatwave risk ({temp:.1f}°C).")
@@ -230,14 +301,12 @@ def alert_agent(state: AgentState):
     elif temp <= 10:
         add_alert("Temperature", "MODERATE", f"Cold weather advisory ({temp:.1f}°C).")
 
-    # Humidity
     hum = f.get("target_humidity_24h", 0.0)
     if hum >= 85:
         add_alert("Humidity", "HIGH", f"Oppressive humidity ({hum:.1f}%), heat-stress risk.")
     elif hum >= 75:
         add_alert("Humidity", "MODERATE", f"High humidity ({hum:.1f}%), muggy conditions.")
 
-    # Precipitation & Rain Probability
     precip = f.get("target_precip_24h", 0.0)
     rain_prob = f.get("target_rain_prob_24h", 0.0)
     if precip >= 25 or rain_prob >= 85:
@@ -245,14 +314,12 @@ def alert_agent(state: AgentState):
     elif precip >= 5 or rain_prob >= 60:
         add_alert("Precipitation", "MODERATE", f"Rain expected ({precip:.1f} mm, {rain_prob:.0f}% chance).")
 
-    # UV Index
     uv = f.get("target_uv_24h", 0.0)
     if uv >= 8:
         add_alert("UV Index", "HIGH", f"Very high UV index ({uv:.1f}). Avoid midday sun.")
     elif uv >= 6:
         add_alert("UV Index", "MODERATE", f"High UV index ({uv:.1f}). Use sun protection.")
 
-    # Wind Speed
     wind = f.get("target_wind_speed_24h", 0.0)
     if wind >= 45:
         add_alert("Wind", "HIGH", f"Gale-force wind advisory ({wind:.1f} km/h).")
@@ -271,6 +338,7 @@ def alert_agent(state: AgentState):
 
     prompt = f"""
 You are the Alert Agent for AgentWeather (Karachi, Pakistan).
+Current Karachi Time (PKT): {get_pkt_now().strftime('%Y-%m-%d %I:%M %p PKT')}
 Current AQI: {current_aqi:.1f} | 24h Forecast AQI: {predicted_aqi:.1f}
 Top Drivers: {top_factors}
 Rule-Based Alerts: {alert_summary}
@@ -293,21 +361,26 @@ Instructions:
     return {"alerts": alerts, "advisory": advisory}
 
 
-# 3. WEATHER REPORT AGENT
+# 3. WEATHER REPORT AGENT (Dynamic PKT Greeting)
 def weather_report_agent(state: AgentState):
     f = state.get("forecasts", {})
     alerts = state.get("alerts", [])
     language = state.get("language", "English")
     alert_text = "; ".join([f"{a['metric']}: {a['message']}" for a in alerts])
 
+    now_pkt = get_pkt_now()
+    greeting = get_pkt_greeting(now_pkt)
+    time_str = now_pkt.strftime("%A, %d %B %Y, %I:%M %p PKT")
+
     lang_instruction = (
-        "Write a short news-style weather bulletin in natural Urdu script."
+        "Write a short news-style weather bulletin in natural Urdu script matching the current time of day."
         if language == "Urdu"
-        else "Write a crisp 1-paragraph news-style weather bulletin in English."
+        else f"Write a crisp 1-paragraph news-style weather bulletin in English. Start with '{greeting}, Karachi'."
     )
 
     prompt = f"""
 You are the Weather Report Agent for Karachi, Pakistan.
+Current Local Time: {time_str}
 24-Hour Forecast Metrics: {json.dumps(f)}
 Active Alerts: {alert_text}
 
@@ -317,7 +390,7 @@ Instructions:
 """
 
     fallback = (
-        f"Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI {f.get('target_aqi_24h', 0):.1f}, "
+        f"{greeting}, Karachi ({time_str}): Air quality is projected at AQI {f.get('target_aqi_24h', 0):.1f}, "
         f"with temperatures near {f.get('target_temp_24h', 0):.1f}°C and humidity around {f.get('target_humidity_24h', 0):.0f}%. "
         f"Winds are expected near {f.get('target_wind_speed_24h', 0):.1f} km/h, UV index at {f.get('target_uv_24h', 0):.1f}, "
         f"and rain probability at {f.get('target_rain_prob_24h', 0):.0f}%. Alerts: {alert_text}"
@@ -327,18 +400,18 @@ Instructions:
     return {"weather_report": report}
 
 
-# 4. DRIFT AGENT (KS-Test + Z-Score Data Drift + Observed vs Ledger Model Drift + Retrain Trigger)
+# 4. DRIFT AGENT
 def drift_agent(state: AgentState):
-    df = pd.read_csv("data/karachi_features.csv")
-    now_iso = datetime.now(timezone.utc).isoformat()
+    hist_df = pd.read_csv("data/karachi_features.csv")
+    live_df = fetch_live_karachi_features()
+    now_iso = get_pkt_now().isoformat()
     drift_events: List[Dict[str, Any]] = []
     retrain_triggered = False
 
-    # Data Drift: Z-score + Kolmogorov-Smirnov (KS) test
     for col in ["us_aqi", "temperature_2m", "relative_humidity_2m"]:
-        if col in df.columns and len(df) > 48:
-            hist = df[col].iloc[:-24].dropna()
-            recent = df[col].iloc[-24:].dropna()
+        if col in hist_df.columns and col in live_df.columns and len(live_df) >= 12:
+            hist = hist_df[col].dropna()
+            recent = live_df[col].tail(24).dropna()
             std = float(hist.std()) if float(hist.std()) > 1e-6 else 1.0
             z_score = abs(float(recent.mean()) - float(hist.mean())) / std
             ks_stat, ks_p = ks_2samp(hist, recent)
@@ -358,7 +431,6 @@ def drift_agent(state: AgentState):
                 "action_taken": action,
             })
 
-    # Model Drift: Compare past ledger forecast vs latest observed AQI
     val_mae = 22.1
     if os.path.exists("models/metrics.json"):
         try:
@@ -401,7 +473,6 @@ def drift_agent(state: AgentState):
 
     _append_csv(DRIFT_LOG_PATH, drift_events)
 
-    # Non-blocking retraining trigger (safe for Streamlit Cloud)
     retrain_status = "not_needed"
     if retrain_triggered and os.path.exists("src/train.py"):
         if os.getenv("AUTO_RETRAIN", "false").lower() == "true":
@@ -415,6 +486,7 @@ def drift_agent(state: AgentState):
 
     final_snapshot = {
         "run_id": state.get("run_id", now_iso),
+        "data_time": state.get("data_time"),
         "current_aqi": state.get("current_aqi"),
         "predicted_aqi": state.get("predicted_aqi"),
         "forecasts": state.get("forecasts"),
@@ -430,7 +502,6 @@ def drift_agent(state: AgentState):
     }
 
 
-# Build 4-Agent LangGraph with Persistent MemorySaver
 graph = StateGraph(AgentState)
 graph.add_node("forecast_agent", forecast_agent)
 graph.add_node("alert_agent", alert_agent)
@@ -448,7 +519,6 @@ _compiled_app = graph.compile(checkpointer=checkpointer)
 
 
 class _AgentRunner:
-    """Wrapper so existing app.py invoke({'language': ...}) works seamlessly with MemorySaver."""
     def invoke(self, state: Dict[str, Any], config: Dict[str, Any] = None):
         cfg = config or {"configurable": {"thread_id": "agentweather-karachi-main"}}
         return _compiled_app.invoke(state, config=cfg)
@@ -457,8 +527,8 @@ class _AgentRunner:
 app = _AgentRunner()
 
 if __name__ == "__main__":
-    print("Running Upgraded 4-Agent LangGraph...\n")
+    print("Running Live 4-Agent LangGraph...\n")
     result = app.invoke({"language": "English"})
+    print(f"Live Data Time: {result['data_time']}")
     print(f"Current AQI: {result['current_aqi']:.1f} | 24h Forecast AQI: {result['predicted_aqi']:.1f}")
     print(f"Forecasts ({len(result['forecasts'])} targets): {result['forecasts']}")
-    print(f"Alerts: {len(result['alerts'])} | Retrain: {result['retrain_triggered']} ({result['retrain_status']})")

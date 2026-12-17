@@ -12,15 +12,17 @@ try:
 except Exception:
     shap = None
 
-try:
-    from src.agent import app as agent_app
-except Exception:
-    agent_app = None
+from src.agent import (
+    app as agent_app,
+    fetch_live_karachi_features,
+    run_live_models,
+    get_pkt_now,
+)
 
 st.set_page_config(page_title="AgentWeather - Karachi", page_icon="🌤️", layout="wide")
 
 st.title("🌤️ AgentWeather: Karachi 24-Hour Weather & AQI Forecast")
-st.caption("8-Target ML Forecasting (3 Model Families + Baseline) | 4-Agent LangGraph | Hopsworks Feature Store | Drift Monitoring")
+st.caption("8-Target Live ML Forecasting (3 Model Families + Baseline) | 4-Agent LangGraph | Hopsworks Feature Store | Drift Monitoring")
 
 
 def get_aqi_status(aqi: float) -> str:
@@ -35,10 +37,14 @@ def get_aqi_status(aqi: float) -> str:
     return "Very Unhealthy"
 
 
+@st.cache_data(ttl=1800)
+def load_live_dataset() -> pd.DataFrame:
+    return fetch_live_karachi_features()
+
+
 @st.cache_data
-def load_dataset() -> pd.DataFrame:
-    path = "data/karachi_features.csv"
-    df = pd.read_csv(path)
+def load_hist_dataset() -> pd.DataFrame:
+    df = pd.read_csv("data/karachi_features.csv")
     if "time" in df.columns:
         df["time"] = pd.to_datetime(df["time"], errors="coerce")
         df = df.sort_values("time").reset_index(drop=True)
@@ -79,10 +85,10 @@ def compute_top_factors(model, df: pd.DataFrame, feature_cols: list[str], target
     return [(c, 0.0) for c in valid_cols[:3]]
 
 
-df = load_dataset()
+live_df = load_live_dataset()
+hist_df = load_hist_dataset()
 bundle = load_aqi_bundle()
 
-preds_df = pd.read_csv("data/predictions_24h.csv") if os.path.exists("data/predictions_24h.csv") else None
 comp_df = pd.read_csv("models/model_comparison.csv") if os.path.exists("models/model_comparison.csv") else None
 
 metrics_data = {}
@@ -103,46 +109,37 @@ with ctrl_col2:
     st.write("")
     run_btn = st.button("🔄 Run 4-Agent Forecast, Alerts & Weather Report", type="primary")
 
-current_aqi = float(df["us_aqi"].iloc[-1]) if "us_aqi" in df.columns else 0.0
-
-if preds_df is not None and "pred_target_aqi_24h" in preds_df.columns and len(preds_df) > 0:
-    predicted_aqi = max(0.0, float(preds_df["pred_target_aqi_24h"].iloc[-1]))
-elif bundle is not None:
-    cols = [c for c in bundle["feature_cols"] if c in df.columns]
-    X_last = df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    predicted_aqi = max(0.0, float(bundle["model"].predict(X_last)[0]))
-else:
-    predicted_aqi = current_aqi
+live_forecasts = run_live_models(live_df)
+current_aqi = float(live_df["us_aqi"].iloc[-1]) if "us_aqi" in live_df.columns else 0.0
+predicted_aqi = live_forecasts.get("target_aqi_24h", current_aqi)
+latest_time_str = str(live_df["time"].iloc[-1]) if "time" in live_df.columns else get_pkt_now().strftime("%Y-%m-%d %H:%M")
 
 delta = predicted_aqi - current_aqi
+
+st.caption(f"Live Karachi Observation Time (PKT): **{latest_time_str}**")
 
 col1, col2, col3 = st.columns(3)
 col1.metric("Latest Karachi AQI", f"{current_aqi:.1f}")
 col2.metric("Predicted AQI (24h Later)", f"{predicted_aqi:.1f}", f"{delta:+.1f}")
 col3.metric("Status (24h)", get_aqi_status(predicted_aqi))
 
-if preds_df is not None and len(preds_df) > 0:
+if live_forecasts:
     st.subheader("📋 Latest 24h Forecast Values (8 Targets)")
-    clean_p = preds_df.tail(1).copy()
-    for c in clean_p.select_dtypes(include="number").columns:
-        if any(k in c for k in ["aqi", "precip", "rain_prob", "humidity", "uv", "wind_speed"]):
-            clean_p[c] = clean_p[c].clip(lower=0.0)
-        clean_p[c] = clean_p[c].round(2)
-    latest_pred_row = clean_p.T.reset_index()
-    latest_pred_row.columns = ["Forecast Target", "Latest 24h Prediction"]
-    st.dataframe(latest_pred_row, use_container_width=True)
+    rows = [{"Forecast Target": "time (PKT)", "Latest 24h Prediction": latest_time_str}]
+    for k, v in live_forecasts.items():
+        rows.append({"Forecast Target": k, "Latest 24h Prediction": v})
+    st.dataframe(pd.DataFrame(rows), use_container_width=True)
 
 if run_btn:
-    top_factors = compute_top_factors(bundle["model"], df, bundle["feature_cols"]) if bundle else []
+    top_factors = compute_top_factors(bundle["model"], hist_df, bundle["feature_cols"]) if bundle else []
     factors_text = ", ".join([f"{k} ({v:.1f}%)" for k, v in top_factors]) if top_factors else "pm2_5, us_aqi, wind_speed_10m"
 
     agent_res = {}
-    if agent_app is not None:
-        try:
-            with st.spinner("Running 4-Agent LangGraph (Forecast -> Alert -> Report -> Drift)..."):
-                agent_res = agent_app.invoke({"language": language})
-        except Exception as e:
-            st.warning(f"Using fallback advisory: {e}")
+    try:
+        with st.spinner("Running 4-Agent LangGraph on Live Karachi Data (Forecast -> Alert -> Report -> Drift)..."):
+            agent_res = agent_app.invoke({"language": language})
+    except Exception as e:
+        st.warning(f"Using fallback advisory: {e}")
 
     advisory_text = agent_res.get("advisory") or (
         f"Latest Karachi AQI is {current_aqi:.1f} with a 24h forecast of {predicted_aqi:.1f} "
@@ -185,8 +182,8 @@ if run_btn:
             st.success("No critical drift detected -> Monitoring normally")
 
     if shap is not None and bundle is not None:
-        cols = [c for c in bundle["feature_cols"] if c in df.columns]
-        X_last = df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        cols = [c for c in bundle["feature_cols"] if c in live_df.columns]
+        X_last = live_df[cols].iloc[[-1]].replace([np.inf, -np.inf], np.nan).fillna(0.0)
         try:
             explainer = shap.TreeExplainer(bundle["model"])
             sv = explainer(X_last)
@@ -206,7 +203,7 @@ with st.expander("📊 Model Comparison (3 Families + Naive Baseline) & Feature 
     m1.metric("AQI Best Model", f"{aqi_metrics.get('best_model', 'N/A')}")
     m2.metric("AQI RMSE", f"{aqi_metrics.get('rmse', 'N/A')}")
     m3.metric("Baseline RMSE", f"{aqi_metrics.get('baseline_rmse', 'N/A')}")
-    m4.metric("Feature Rows", f"{fg_info.get('rows', len(df))}")
+    m4.metric("Feature Rows", f"{fg_info.get('rows', len(hist_df))}")
 
     if comp_df is not None and len(comp_df) > 0:
         st.dataframe(comp_df, use_container_width=True)
@@ -229,7 +226,7 @@ with st.expander("🗂️ Operational Logs (Forecast Ledger, Agent Call Log, Dri
         else:
             st.info("No Drift Log entries yet. Click the button above to run.")
 
-if "time" in df.columns and "us_aqi" in df.columns:
-    st.subheader("📈 Karachi Recent AQI Trend (Last 72 Hours)")
-    chart_df = df.dropna(subset=["time"]).set_index("time")[["us_aqi"]].tail(72)
+if "time" in live_df.columns and "us_aqi" in live_df.columns:
+    st.subheader("📈 Karachi Recent AQI Trend (Live Last 72 Hours)")
+    chart_df = live_df.dropna(subset=["time"]).set_index("time")[["us_aqi"]].tail(72)
     st.line_chart(chart_df)

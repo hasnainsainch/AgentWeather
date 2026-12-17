@@ -22,3 +22,28 @@ Instructions:
 - Write a crisp 1-paragraph news-style weather bulletin in English.
 - Mention AQI, temperature, humidity, wind, UV, and rain outlook clearly like a TV weather anchor.
 ","Karachi 24-Hour Weather Bulletin: Air quality is projected at AQI 116.6, with temperatures near 21.2°C and humidity around 44%. Winds are expected near 7.0 km/h, UV index at 0.0, and rain probability at 0%. Alerts: AQI: Sensitive groups alert (AQI 116.6).",GROQ_API_KEY not set
+2026-12-17T21:16:21.249553+05:00,AlertAgent,fallback_no_key,0.0,"
+You are the Alert Agent for AgentWeather (Karachi, Pakistan).
+Current Karachi Time (PKT): 2026-12-17 09:16 PM PKT
+Current AQI: 97.0 | 24h Forecast AQI: 92.6
+Top Drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5
+Rule-Based Alerts: All Metrics (LOW): No hazardous weather or air quality thresholds crossed.
+
+Instructions:
+- Write the response in clear, concise English.
+- Write 1 short sentence explaining WHY the AQI is at this level using the drivers.
+- Then write 3 concise bullet points targeted at: (1) General Public, (2) Sensitive Groups, (3) Outdoor Workers.
+","Current Karachi AQI is 97.0 and forecasted at 92.6 in 24h (drivers: us_aqi, wind_speed_10m_roll_mean_24h, pm2_5). Active alerts: All Metrics (LOW): No hazardous weather or air quality thresholds crossed.
+- General Public: Limit prolonged outdoor exertion during peak hours.
+- Sensitive Groups: Keep inhalers/medication handy and wear a mask outdoors.
+- Outdoor Workers: Take shaded hydration breaks and use N95/dust masks.",GROQ_API_KEY not set
+2026-12-17T21:16:21.258574+05:00,WeatherReportAgent,fallback_no_key,0.0,"
+You are the Weather Report Agent for Karachi, Pakistan.
+Current Local Time: Thursday, 17 December 2026, 09:16 PM PKT
+24-Hour Forecast Metrics: {""target_aqi_24h"": 92.58, ""target_humidity_24h"": 16.8, ""target_precip_24h"": 0.0, ""target_rain_prob_24h"": 0.18, ""target_temp_24h"": 22.64, ""target_uv_24h"": 0.0, ""target_wind_dir_24h"": 74.28, ""target_wind_speed_24h"": 9.92}
+Active Alerts: All Metrics: No hazardous weather or air quality thresholds crossed.
+
+Instructions:
+- Write a crisp 1-paragraph news-style weather bulletin in English. Start with 'Good evening, Karachi'.
+- Mention AQI, temperature, humidity, wind, UV, and rain outlook clearly like a TV weather anchor.
+","Good evening, Karachi (Thursday, 17 December 2026, 09:16 PM PKT): Air quality is projected at AQI 92.6, with temperatures near 22.6°C and humidity around 17%. Winds are expected near 9.9 km/h, UV index at 0.0, and rain probability at 0%. Alerts: All Metrics: No hazardous weather or air quality thresholds crossed.",GROQ_API_KEY not set
