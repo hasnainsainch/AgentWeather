@@ -1,6 +1,6 @@
 # AgentWeather — Karachi 24-Hour Weather & AQI Forecasting System
 
-Live Dashboard: https://agentweather-ymzwaappntm8iexzosfrfth.streamlit.app/
+Live Dashboard: https://agentweatherhasnainsainch.streamlit.app/
 GitHub Repository: https://github.com/hasnainsainch/AgentWeather
 
 AgentWeather is an end-to-end machine learning and multi-agent pipeline that forecasts 6 weather and air-quality categories (8 target metrics total) for Karachi, Pakistan 24 hours ahead. It fetches live hourly observations from Open-Meteo, runs multi-model inference, and passes results through a 4-agent LangGraph workflow that evaluates safety thresholds, writes targeted health advisories in English and Urdu, generates a time-aware news-style weather bulletin, checks for data and model drift, and logs every run for auditing.
